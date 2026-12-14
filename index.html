@@ -861,6 +861,7 @@
       </div>
     </div>
 
+    <div id="ini-gran-final"></div>
     <div class="card">
       <div class="card-header">Candidatos a la Gran Final</div>
       <div class="card-body" id="ini-candidatos">
@@ -879,6 +880,7 @@
   <!-- JORNADA -->
   <div id="sec-jornada" class="section">
     <div id="jornada-vista-actual">
+      <div id="jor-gran-final"></div>
       <div class="card">
         <div class="card-header">
           Partidos <span class="badge" id="jor-badge">Jornada -</span>
@@ -2001,7 +2003,7 @@ function calcularCoronaYPuntos(clasif, campeonesRows) {
 // ============================================================
 // CARGAR INICIO (QUITAR ESTE COMENTARIO??)
 // ============================================================
-async function cargarInicio(config, clasif, jornadas, calendario, calendarioCierreRows, fechasCierreRows, campeonesRows, avatarPorNombre) {
+async function cargarInicio(config, clasif, jornadas, calendario, calendarioCierreRows, fechasCierreRows, campeonesRows, avatarPorNombre, gfRows) {
   document.getElementById('temporada-badge').textContent = config['Temporada'] || '';
 
   const activas = calendarioActivo(calendario);
@@ -2034,6 +2036,10 @@ async function cargarInicio(config, clasif, jornadas, calendario, calendarioCier
     </div>`;
   });
   document.getElementById('ini-candidatos').innerHTML = htmlCand;
+  const gfIni = datosGranFinal(campeonesRows, gfRows);
+  document.getElementById('ini-gran-final').innerHTML = gfIni ? htmlGranFinal(gfIni, null) : '';
+
+
 
   const elProxima = document.getElementById('ini-proxima-linea');
   if (proxima) {
@@ -2106,7 +2112,7 @@ function calcularEliminadoProvisional(jugadores, jugadorEliminado, aciertosJugad
 // CARGAR JORNADA
 // ============================================================
 
-function cargarJornada(jornadas, calendario, config, marcadores, calendarioCierreRows, fechasCierreRows, clasif, eliminacionesLog) {
+function cargarJornada(jornadas, calendario, config, marcadores, calendarioCierreRows, fechasCierreRows, clasif, eliminacionesLog, campeonesRows, gfRows) {
   const activas = calendarioActivo(calendario);
   const jornadaActual = calcularJornadaMostrar(jornadas, calendarioCierreRows, fechasCierreRows, calendario, config);
 
@@ -2199,10 +2205,12 @@ function cargarJornada(jornadas, calendario, config, marcadores, calendarioCierr
   // Pronósticos de la jornada actual: ocultos para todos hasta que cierre el plazo de envío
   const cierre = calcularCierreJornada(jornadaActual, calendarioCierreRows, fechasCierreRows);
   const cerrado = cierre ? (new Date() >= cierre) : false;
+  const gfJor = datosGranFinal(campeonesRows, gfRows);
+  document.getElementById('jor-gran-final').innerHTML = gfJor ? htmlGranFinal(gfJor, cierre) : '';
 
   if (!cerrado) {
     const mensajeCierre = cierre
-      ? `Los pronósticos se mostrarán cuando cierre el plazo de envío (${cierre.toLocaleDateString('es-ES')} a las ${cierre.toLocaleTimeString('es-ES', {hour:'2-digit', minute:'2-digit'})}).`
+      ? `Los pronósticos se mostrarán cuando cierre el plazo de envío (${cierreMostrado_(cierre).toLocaleDateString('es-ES')} a las ${cierreMostrado_(cierre).toLocaleTimeString('es-ES', {hour:'2-digit', minute:'2-digit'})}).`
       : 'Los pronósticos se mostrarán cuando cierre el plazo de envío de esta jornada.';
     document.getElementById('jor-pronos').innerHTML = `<div class="loading">${mensajeCierre}</div>`;
   } else {
@@ -3036,10 +3044,51 @@ function cerrarPodium() {
   if (overlay) overlay.remove();
   if (podiumTimer) { clearTimeout(podiumTimer); podiumTimer = null; }
 }
-  
+
+// ============================================================
+// GRAN FINAL — tarjeta destacada (previa al pódium) y hora de cierre mostrada
+// ============================================================
+// Un cierre a las 00:00 se muestra como las 23:59 del día anterior (solo el texto; el plazo real no cambia).
+function cierreMostrado_(cierre) {
+  return (cierre.getHours() === 0 && cierre.getMinutes() === 0) ? new Date(cierre.getTime() - 60000) : cierre;
+}
+
+// Finalistas de la Gran Final mientras se juega: hay campeón de la vuelta 2 de este año y aún no hay Gran Final decidida.
+// Devuelve [{nombre, dobles}] o null si no toca mostrarla.
+function datosGranFinal(campeonesRows, gfRows) {
+  const anio = String(new Date().getFullYear());
+  const delAnio = (campeonesRows || []).filter(r => String(r[0]) === anio);
+  const hayVuelta2 = delAnio.some(r => String(r[1]) === '2');
+  const hayGranFinal = delAnio.some(r => String(r[1]) === 'GranFinal');
+  if (!hayVuelta2 || hayGranFinal) return null;
+  const finalistas = (gfRows || [])
+    .map(r => ({ nombre: String(r[0] || '').trim().toUpperCase(), dobles: parseInt(r[1]) || 0 }))
+    .filter(f => f.nombre && f.nombre !== 'NOMBRE');
+  return finalistas.length ? finalistas : null;
+}
+
+function htmlGranFinal(finalistas, cierre) {
+  const solo = finalistas.length === 1;
+  const filas = finalistas.map(f => `<div style="margin-top:6px;">
+      <span style="font-family:'Bebas Neue',sans-serif; font-size:${solo ? 40 : 30}px;">${f.nombre}</span>
+      ${f.dobles ? `<span style="font-size:13px; opacity:0.8;"> · ${f.dobles} dobles</span>` : ''}
+    </div>`).join('');
+  let textoCierre = '';
+  if (cierre) {
+    const c = cierreMostrado_(cierre);
+    textoCierre = `Plazo de pronósticos hasta el ${c.toLocaleDateString('es-ES')} a las ${c.toLocaleTimeString('es-ES', {hour:'2-digit', minute:'2-digit'})}`;
+  }
+  return `<div class="card" style="background:linear-gradient(135deg,#c9a227,#f0d878); text-align:center; padding:20px;">
+    <div style="font-family:'Bebas Neue',sans-serif; font-size:36px; letter-spacing:2px;">🏆 GRAN FINAL</div>
+    <div style="font-size:12px; letter-spacing:1px; opacity:0.8;">${solo ? 'FINALISTA ÚNICO' : 'FINALISTAS'}</div>
+    ${filas}
+    ${textoCierre ? `<div style="font-size:12px; margin-top:10px; opacity:0.8;">${textoCierre}</div>` : ''}
+  </div>`;
+}
+
 async function init() {
   try {
-    const nombresFormato = ['Config','Clasificacion','Jornadas','Resumen','Historico','Estatutos','CalendarioQuiniela','Operaciones','Campeones','MarcadoresPartidos','Loteria','RankingFinal','Paganinis','PodiumGranFinal','Frases','EliminacionesLog','AvatarColor'];
+    const nombresFormato = ['Config','Clasificacion','Jornadas','Resumen','Historico','Estatutos','CalendarioQuiniela','Operaciones','Campeones','MarcadoresPartidos','Loteria','RankingFinal','Paganinis','PodiumGranFinal','Frases','EliminacionesLog','AvatarColor','GranFinalFinalistas'];
     const nombresSerial = ['CalendarioQuiniela','FechasPartidos','Campeones'];
 
     const [datosFormato, datosSerial] = await Promise.all([
@@ -3064,6 +3113,7 @@ async function init() {
     const frasesRows = datosFormato['Frases'];
     const eliminacionesLogRows = datosFormato['EliminacionesLog'];
     const avatarColorRows = datosFormato['AvatarColor'];
+    const gfRows = (datosFormato['GranFinalFinalistas'] || []).slice(1);
 
     const calendarioCierreRows = datosSerial['CalendarioQuiniela'];
     const fechasCierreRows = datosSerial['FechasPartidos'];
@@ -3083,11 +3133,11 @@ async function init() {
     const avatarPorNombre = mapaAvatarPorNombre(avatarColorRows.slice(1));
     mostrarFraseDia(frasesRows.slice(1));
 
-    cargarInicio(config, clasif, jornadasRows.slice(1), calendario, calendarioCierreRows, fechasCierreRows, campeonesRows, avatarPorNombre);
+    cargarInicio(config, clasif, jornadasRows.slice(1), calendario, calendarioCierreRows, fechasCierreRows, campeonesRows, avatarPorNombre, gfRows);
     cargarTrono(campeonesRows.slice(1), podiumRows.slice(1), campeonesCierreRows);
     cargarClasificacion(clasif, avatarPorNombre);
     cargarRankingFinal(rankingRows.slice(1), avatarPorNombre);
-    cargarJornada(jornadasRows.slice(1), calendario, config, marcadoresRows.slice(1), calendarioCierreRows, fechasCierreRows, clasif, eliminacionesLogRows.slice(1));
+    cargarJornada(jornadasRows.slice(1), calendario, config, marcadoresRows.slice(1), calendarioCierreRows, fechasCierreRows, clasif, eliminacionesLogRows.slice(1), campeonesRows, gfRows);
     cargarEconomico(resumenRows.slice(1), operacionesRows.slice(1), paganinisRows.slice(1), config);
     cargarHistorico(historicoRows.slice(1), avatarPorNombre);
     cargarEstatutos(estatutosRows.slice(1));
