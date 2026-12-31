@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- VERSIÓN: v2 · 31/12/2026 · admin.html -->
 <html lang="es">
 <head>
 <meta charset="UTF-8">
@@ -159,6 +160,18 @@ function parsearConfig(rows) {
 }
 
 
+// ¿Es esta jornada la Gran Final? Mismo criterio que los scripts: última jornada con Primera (D = TRUE) de julio a diciembre.
+// No se mira si GranFinalFinalistas tiene nombres, porque ahí siguen los del año anterior.
+function esJornadaGranFinal(jornada, calendarioRows) {
+  let ultima = null;
+  calendarioRows.slice(1).forEach(r => {
+    const j = parseInt(r[0]);
+    if (!j || !(r[3] === true || String(r[3]).toUpperCase() === 'TRUE') || !r[1]) return;
+    if (serialToDate(r[1]).getMonth() + 1 >= 7 && (ultima === null || j > ultima)) ultima = j;
+  });
+  return ultima !== null && ultima === jornada;
+}
+
 function generarChecklist(config, paganinisRows) {
   const ahora = new Date();
   const avisos = [];
@@ -178,8 +191,10 @@ function generarChecklist(config, paganinisRows) {
   }
 
   // 2) Pagos de cuota pendientes tras el 31 de marzo
-  const finPlazoCuota = new Date(ahora.getFullYear(), 2, 31);
-  if (ahora > finPlazoCuota) {
+  // El año es el de la temporada (Config > Temporada, "2027-1"), no el de hoy: la temporada nueva se abre ya en diciembre.
+  const anioTemporada = parseInt(config['Temporada']) || ahora.getFullYear();
+  const finPlazoCuota = new Date(anioTemporada, 3, 1); // todo el 31 de marzo entra en plazo
+  if (ahora >= finPlazoCuota) {
     const pendientes = paganinisRows.slice(1).filter(r => r[0] && (r[1] === '' || r[1] === undefined));
     if (pendientes.length > 0) {
       avisos.push({ tipo: 'aviso', texto: 'Quedan ' + pendientes.length + ' pago(s) de cuota pendientes en Paganinis (ya pasó el 31 de marzo): ' + pendientes.map(r => r[0]).join(', ') });
@@ -274,9 +289,9 @@ function construirFila1(jornadasRows, calendarioCierreRows, fechasCierreRows, ci
   const nextJ = posActual >= 0 && posActual + 1 < nums.length ? nums[posActual + 1] : null;
   const filasNext = nextJ ? jornadas.filter(r => parseInt(r[0]) === nextJ) : [];
 
-  const esFinalDeVuelta = finalistasRows.slice(1).length > 0;
+  const esFinalDeVuelta = finalistasRows.slice(1).length > 0 && esJornadaGranFinal(jornadaCollar, calendarioCierreRows);
   const anioActual = ahora.getFullYear();
-  const hayPodiumEsteAnio = campeonesRows.slice(1).some(r => String(r[0]) === String(anioActual) && r[1] === 'GranFinal');
+  const hayPodiumEsteAnio = esFinalDeVuelta && campeonesRows.slice(1).some(r => String(r[0]) === String(anioActual) && r[1] === 'GranFinal');
 
   const plazoAbierto = cierre ? ahora < cierre : true;
   const perlas = [];
@@ -418,9 +433,7 @@ async function init() {
 
     // ¿Finalistas de la Gran Final, o jugadores activos normales?
     const finalistas = finalistasRows.slice(1).map(r => String(r[0] || '').trim().toUpperCase()).filter(n => n);
-    const esGranFinal = finalistas.length > 0 && finalistasRows.length > 1;
-    // (nota: si nunca ha habido Gran Final, GranFinalFinalistas puede seguir vacía de la vez anterior;
-    //  esto es solo informativo, no bloquea nada)
+    const esGranFinal = finalistas.length > 0 && esJornadaGranFinal(jornadaActual, calendarioCierreRows);
 
     let jugadoresAMostrar;
     if (esGranFinal) {
