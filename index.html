@@ -1,3 +1,4 @@
+<!-- index.html - versión 31/12/2026 (avatares con imagen: carpeta avatares/) -->
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -589,6 +590,28 @@
   50% { transform: rotate(20deg); }
 }
 
+/* Podio con imagen propia (avatares/NOMBRE_PODIO.png) */
+.podio-foto { position: relative; width: 100%; height: 120px; display: flex; align-items: flex-end; justify-content: center; }
+.podio-foto img { position: relative; z-index: 1; max-width: 100%; max-height: 100%; object-fit: contain; transform-origin: 50% 100%; animation: saltoFoto 0.95s infinite; }
+.podio-foto::after {
+  content: ''; position: absolute; bottom: -4px; left: 50%; width: 56%; height: 8px; margin-left: -28%;
+  background: rgba(0,0,0,0.28); border-radius: 50%; animation: sombraFoto 0.95s infinite;
+}
+.podio-foto.campeon { height: 140px; --salto: -44px; }
+.podio-foto { --salto: -20px; }
+.podio-columna:nth-child(2) .podio-foto img, .podio-columna:nth-child(2) .podio-foto::after { animation-delay: -0.3s; }
+.podio-columna:nth-child(3) .podio-foto img, .podio-columna:nth-child(3) .podio-foto::after { animation-delay: -0.6s; }
+.podio-caja.con-fotos { padding-top: 64px; }
+@keyframes saltoFoto {
+  0%, 100% { transform: translateY(0) scale(1.06, 0.92); animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1); }
+  45% { transform: translateY(var(--salto)) scale(1, 1) rotate(3deg); animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.4); }
+  88% { transform: translateY(0) scale(1, 1); animation-timing-function: ease-out; }
+}
+@keyframes sombraFoto {
+  0%, 88%, 100% { transform: scale(1); opacity: 1; }
+  45% { transform: scale(0.6); opacity: 0.45; }
+}
+
 .podio-confeti {
   position: absolute; inset: 0; pointer-events: none; overflow: hidden;
 }
@@ -668,6 +691,7 @@
 .avatar-mini-ojos { display: flex; gap: 5px; margin-top: -4px; }
 .avatar-mini-ojos span { width: 3px; height: 3px; background: #1a1a1a; border-radius: 50%; display: block; }
 .avatar-mini-nombre { font-size: 7px; font-weight: 700; text-align: center; margin-top: 3px; line-height: 1; }
+.avatar-mini-foto { width: 52px; height: 56px; object-fit: contain; display: block; }
 .avatar-mini-emoji { font-size: 26px; text-align: center; }
 .avatar-mini-pedestal { font-size: 7px; font-weight: 700; background: #1a1a1a; color: white; border-radius: 8px; padding: 1px 5px; margin-top: 2px; }
 
@@ -718,6 +742,11 @@
   }
   .pt-globo-nombre {
     position: relative; z-index: 2; font-weight: 700; text-align: center; line-height: 1;
+  }
+  .pt-foto { width: 100%; height: 100%; object-fit: contain; object-position: 50% 100%; display: block; filter: drop-shadow(0 5px 6px rgba(0,0,0,0.4)); }
+  .pt-foto-nombre {
+    position: absolute; top: 100%; left: 50%; transform: translateX(-50%); z-index: 5; margin-top: 1px;
+    background: #1a1a1a; color: white; font-weight: 700; line-height: 1; border-radius: 10px; padding: 2px 6px; white-space: nowrap;
   }
   .pt-globo-corona {
     position: absolute; left: 50%; transform: translateX(-50%); z-index: 4;
@@ -1592,6 +1621,35 @@ function mapaAvatarPorNombre(avatarColorRows) {
   return mapa;
 }
 
+// ============================================================
+// AVATARES CON IMAGEN
+// Para poner o cambiar un avatar NO se toca el código: basta con subir la imagen a la carpeta avatares/
+//   avatares/NOMBRE.png        -> portada, clasificación, candidatos, histórico, lotería...
+//   avatares/NOMBRE_PODIO.png  -> pódium (salta). Si no existe, se usa la del día a día
+// NOMBRE en mayúsculas y sin acentos; los espacios se escriben como _ . Sin imagen, sale el globo o emoji de siempre.
+// ============================================================
+function rutaAvatar(nombre, podio) {
+  const archivo = normalizarNombre(nombre).replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, '');
+  return archivo ? `avatares/${archivo}${podio ? '_PODIO' : ''}.png` : '';
+}
+function existeImagen(ruta) {
+  return new Promise(resolver => {
+    if (!ruta) return resolver('');
+    const img = new Image();
+    const limite = setTimeout(() => resolver(''), 3000); // con mala conexión no se retrasa la web
+    img.onload = () => { clearTimeout(limite); resolver(ruta); };
+    img.onerror = () => { clearTimeout(limite); resolver(''); };
+    img.src = ruta;
+  });
+}
+async function buscarFotos(avatarPorNombre, nombres) {
+  const claves = [...new Set([...Object.keys(avatarPorNombre), ...nombres.map(normalizarNombre)])].filter(Boolean);
+  await Promise.all(claves.map(async clave => {
+    const foto = await existeImagen(rutaAvatar(clave, false));
+    if (foto) avatarPorNombre[clave] = { ...(avatarPorNombre[clave] || {}), foto };
+  }));
+}
+
 function mezclarPorEquipo(lista, avatarPorNombre) {
   const porEquipo = {};
   lista.forEach(nombre => {
@@ -1700,6 +1758,26 @@ function crearGloboPortada(nombre, tam, avatarPorNombre, corona) {
   globo.className = 'pt-globo';
   globo.style.width = tam + 'px';
   globo.style.height = (tam * 1.15) + 'px';
+
+  if (dato.foto) {
+    globo.style.width = (tam * 1.15) + 'px';
+    globo.style.height = (tam * 1.25) + 'px';
+    const foto = document.createElement('img');
+    foto.className = 'pt-foto';
+    foto.src = dato.foto;
+    foto.alt = nombre;
+    globo.appendChild(foto);
+    const pie = document.createElement('div');
+    pie.className = 'pt-foto-nombre';
+    pie.style.fontSize = Math.max(8, tam * 0.15) + 'px';
+    pie.textContent = nombre.substring(0, 7);
+    globo.appendChild(pie);
+    if (corona && (corona.esCampeon || corona.categorias > 0)) {
+      globo.appendChild(crearCoronaLaurel(tam * 0.8, corona.categorias >= 2));
+    }
+    wrap.appendChild(globo);
+    return wrap;
+  }
 
   const cuerpo = document.createElement('div');
   cuerpo.className = 'pt-globo-cuerpo';
@@ -1908,6 +1986,9 @@ function normalizarNombre(s) {
 function renderAvatarMini(nombre, avatarPorNombre) {
   const dato = avatarPorNombre[normalizarNombre(nombre)] || {};
   const inicial = nombre.substring(0, 6);
+  if (dato.foto) {
+    return `<span class="avatar-mini"><img class="avatar-mini-foto" src="${dato.foto}" alt=""><span class="avatar-mini-pedestal">${inicial}</span></span>`;
+  }
   if (dato.emoji) {
     return `<span class="avatar-mini"><span class="avatar-mini-emoji">${dato.emoji}</span><span class="avatar-mini-pedestal">${inicial}</span></span>`;
   }
@@ -3003,22 +3084,28 @@ function cargarTrono(campeones, podium, campeonesCierreRows) {
 
 const COLORES_GLOBO = ['#c9a227', 'var(--verde-claro)', 'var(--amarillo)', '#9c9384'];
 
-function abrirPodium() {
+async function abrirPodium() {
   if (!podiumData || podiumData.length === 0) return;
+  const fotos = await Promise.all(podiumData.map(async n =>
+    (await existeImagen(rutaAvatar(n, true))) || (await existeImagen(rutaAvatar(n, false)))));
+  if (document.getElementById('podio-overlay')) return; // doble toque
 
   let html = '<div class="podio-overlay" id="podio-overlay" onclick="if(event.target===this) cerrarPodium()">';
-  html += '<div class="podio-caja">';
+  html += `<div class="podio-caja${fotos.some(Boolean) ? ' con-fotos' : ''}">`;
   html += '<div class="podio-escalones">';
   podiumData.forEach((nombre, idx) => {
     const puesto = idx + 1;
     const esCampeon = puesto === 1;
     const alturaBase = 100 - idx * 22;
-    html += `<div class="podio-columna">
-      <div class="globo ${esCampeon ? 'globo-campeon' : 'globo-resto'}" style="background:${COLORES_GLOBO[idx] || COLORES_GLOBO[3]};">
+    const figura = fotos[idx]
+      ? `<div class="podio-foto${esCampeon ? ' campeon' : ''}"><img src="${fotos[idx]}" alt=""></div>`
+      : `<div class="globo ${esCampeon ? 'globo-campeon' : 'globo-resto'}" style="background:${COLORES_GLOBO[idx] || COLORES_GLOBO[3]};">
         <div class="globo-ojos"><span></span><span></span></div>
         <div class="globo-mano globo-mano-izq"></div>
         <div class="globo-mano globo-mano-der"></div>
-      </div>
+      </div>`;
+    html += `<div class="podio-columna">
+      ${figura}
       <div class="podio-nombre">${nombre}</div>
       <div class="podio-escalon" style="height:${alturaBase}px;">${puesto}º</div>
     </div>`;
@@ -3131,6 +3218,7 @@ async function init() {
     const clasif = clasificRows.slice(1).filter(r => r[1]);
     const calendario = calendarioRows.slice(1);
     const avatarPorNombre = mapaAvatarPorNombre(avatarColorRows.slice(1));
+    await buscarFotos(avatarPorNombre, clasif.map(r => String(r[1])));
     mostrarFraseDia(frasesRows.slice(1));
 
     cargarInicio(config, clasif, jornadasRows.slice(1), calendario, calendarioCierreRows, fechasCierreRows, campeonesRows, avatarPorNombre, gfRows);
@@ -3143,6 +3231,14 @@ async function init() {
     cargarEstatutos(estatutosRows.slice(1));
     cargarLoteria(loteriaRows.slice(1), avatarPorNombre);
     cargarPortada(clasif, campeonesRows.slice(1), avatarPorNombre);
+
+    // Prueba del pódium sin esperar a la Gran Final: index.html?podio=NOMBRE1,NOMBRE2,NOMBRE3
+    const pruebaPodio = new URLSearchParams(location.search).get('podio');
+    if (pruebaPodio) {
+      podiumData = pruebaPodio.split(',').map(n => n.replace(/[^\p{L}\p{N} ]/gu, '').trim().toUpperCase()).filter(Boolean).slice(0, 4);
+      cerrarPortada();
+      abrirPodium();
+    }
 
   } catch(e) {
     console.error('Error general:', e);
