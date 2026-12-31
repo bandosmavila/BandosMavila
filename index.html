@@ -1,4 +1,4 @@
-<!-- index.html - versión 31/12/2026-b (avatares con imagen: carpeta avatares/) -->
+<!-- index.html - versión 31/12/2026-c (avatares con imagen; la corona se quita al decidirse la Gran Final) -->
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -2038,7 +2038,8 @@ function calcularCoronaYPuntos(clasif, campeonesRows) {
   const camp2Row = [...deEsteAnio].reverse().find(r => String(r[1]) === '2');
   const granFinalRow = [...deEsteAnio].reverse().find(r => r[1] === 'GranFinal');
 
-  const campeonV1 = camp1Row ? String(camp1Row[2]).trim().toUpperCase() : null;
+  // La corona del campeón de la vuelta 1 se quita al decidirse la Gran Final (desde ahí manda el pódium)
+  const campeonV1 = (camp1Row && !granFinalRow) ? String(camp1Row[2]).trim().toUpperCase() : null;
   const semanaFinalistas = !!camp2Row && !granFinalRow;
 
   const categoriasPorNombre = {};
