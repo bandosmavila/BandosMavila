@@ -1,4 +1,4 @@
-<!-- index.html - versión 01/01/2027 (pestaña Porras) -->
+<!-- index.html - versión 01/01/2027-b (porras: clasificación e histórico) -->
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -1453,6 +1453,38 @@ function pintarPorras() {
       <div style="margin-top:10px; font-weight:700;">${p.ganadores.length ? 'Gana: ' + p.ganadores.map(escPorra).join(', ') : 'Nadie acierta: sigue el bote'}</div>
       ${pronosticos(p)}</div>`;
   });
+  const c = datosPorras.cuentas;
+  if (c) {
+    const euros = n => n.toLocaleString('es-ES', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 }) + ' €';
+    const celda = 'padding:6px 4px; border-bottom:1px solid #f0ede6; text-align:right;';
+    html += `<div style="${caja}"><div style="${titulo}">Clasificación de porras</div>`;
+    if (c.clasificacion.length) {
+      html += `<table style="width:100%; border-collapse:collapse; font-size:14px; margin-top:8px;">
+        <tr><th style="${celda} text-align:left;">Jugador</th><th style="${celda}">Pone</th><th style="${celda}">Gana</th><th style="${celda}">Saldo</th></tr>`;
+      c.clasificacion.forEach(f => {
+        const color = f.saldo > 0 ? '#1a6b3c' : f.saldo < 0 ? '#c0392b' : '#1a1a1a';
+        html += `<tr><td style="${celda} text-align:left;">${escPorra(f.jugador)}</td><td style="${celda}">${euros(f.jugado)}</td><td style="${celda}">${euros(f.ganado)}</td><td style="${celda} font-weight:700; color:${color};">${f.saldo > 0 ? '+' : ''}${euros(f.saldo)}</td></tr>`;
+      });
+      html += '</table>';
+    } else {
+      html += `<div style="${suave}">Todavía no hay cuentas: aparecen cuando cierra la primera porra.</div>`;
+    }
+    const hucha = c.enJuego.reduce((s, b) => s + b.importe, 0);
+    html += `<div style="margin-top:10px; font-weight:700;">La Hucha de las Porras: ${euros(hucha)}</div>`;
+    c.enJuego.forEach(b => { html += `<div style="${suave}">Bote ${escPorra(b.competicion)}: ${euros(b.importe)}</div>`; });
+    html += '</div>';
+
+    html += `<div style="${caja}"><div style="${titulo}">Histórico</div>`;
+    if (!c.historico.length) html += `<div style="${suave}">Sin porras todavía.</div>`;
+    c.historico.forEach(p => {
+      const final = !p.resultados.length ? 'Pendiente del resultado'
+        : p.ganadores.length ? `Gana: ${p.ganadores.map(escPorra).join(', ')} (bote de ${euros(p.premio)})` : 'Nadie acierta';
+      html += `<details style="border-bottom:1px solid #f0ede6; padding:8px 0;">
+        <summary style="cursor:pointer; font-size:14px;"><strong>${escPorra(p.competicion)} · ${escPorra(p.titulo)}</strong><br><span style="color:#6b6b6b;">${final}</span></summary>
+        <div style="${suave}">Bote ${p.bote} · porra ${p.orden} · cierre ${escPorra(p.cierre)}</div>${partidos(p)}${pronosticos(p)}</details>`;
+    });
+    html += '</div>';
+  }
   document.getElementById('porras-content').innerHTML = html;
 }
 
