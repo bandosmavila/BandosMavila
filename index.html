@@ -1,4 +1,4 @@
-<!-- index.html - versión 01/01/2027-b (porras: clasificación e histórico) -->
+<!-- index.html - versión 01/01/2027-c (candidatos y portada al empezar vuelta; nombres completos) -->
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -488,7 +488,7 @@
   }
   .progreso-info strong { color: var(--tinta); }
   
-  .progreso-proxima { margin-top: 10px; font-size: 12px; color: var(--gris); }
+  .progreso-proxima { margin: 10px 16px 12px; font-size: 12px; color: var(--gris); }
   
   .numero-fijo-linea { padding: 10px 16px; border-bottom: 1px solid #f0ede6; }
   .numero-fijo-linea:last-child { border-bottom: none; }
@@ -2116,7 +2116,7 @@ function normalizarNombre(s) {
 }
 function renderAvatarMini(nombre, avatarPorNombre) {
   const dato = avatarPorNombre[normalizarNombre(nombre)] || {};
-  const inicial = nombre.substring(0, 6);
+  const inicial = nombre.substring(0, 7);
   if (dato.foto) {
     return `<span class="avatar-mini"><img class="avatar-mini-foto" src="${dato.foto}" alt=""><span class="avatar-mini-pedestal">${inicial}</span></span>`;
   }
@@ -2142,6 +2142,7 @@ function calcularCandidatosGranFinal(clasif, campeonesRows) {
   function maxPorCriterio(filas, obtenerValor) {
     if (filas.length === 0) return { nombres: [], valor: 0 };
     const valorMax = Math.max(...filas.map(obtenerValor));
+    if (!(valorMax > 0)) return { nombres: [], valor: 0 }; // sin nada jugado no hay candidatos
     const nombres = filas.filter(r => obtenerValor(r) === valorMax).map(r => r[1] || '');
     return { nombres, valor: valorMax };
   }
@@ -2152,8 +2153,9 @@ function calcularCandidatosGranFinal(clasif, campeonesRows) {
   const mejorPremios = maxPorCriterio(clasif, r => numOp(r[4]));
 
   return [
-    { categoria: 'CAMPEÓN VUELTA 1', nombres: camp1 ? [camp1[2] || ''] : ['—'], definitivo: !!camp1, dato: '' },
-    { categoria: 'CAMPEÓN VUELTA 2', nombres: hayVuelta2Definitiva ? [camp2[2] || ''] : camp2Provisional.nombres, definitivo: hayVuelta2Definitiva, dato: hayVuelta2Definitiva ? '' : camp2Provisional.valor + ' ac.' },
+    // En la vuelta 1 el líder provisional va en «Vuelta 1»; en la vuelta 2, en «Vuelta 2»
+    { categoria: 'CAMPEÓN VUELTA 1', nombres: camp1 ? [camp1[2] || ''] : camp2Provisional.nombres, definitivo: !!camp1, dato: camp1 ? '' : camp2Provisional.valor + ' ac.' },
+    { categoria: 'CAMPEÓN VUELTA 2', nombres: hayVuelta2Definitiva ? [camp2[2] || ''] : (camp1 ? camp2Provisional.nombres : []), definitivo: hayVuelta2Definitiva, dato: camp1 && !hayVuelta2Definitiva ? camp2Provisional.valor + ' ac.' : '' },
     { categoria: 'MEJOR ACIERTOS', nombres: mejorAciertos.nombres, definitivo: hayVuelta2Definitiva, dato: mejorAciertos.valor + ' ac.' },
     { categoria: 'MEJOR PREMIOS', nombres: mejorPremios.nombres, definitivo: hayVuelta2Definitiva, dato: mejorPremios.valor.toFixed(0) + '€' },
   ];
@@ -2197,7 +2199,8 @@ function calcularCoronaYPuntos(clasif, campeonesRows) {
   const puntosPorNombre = {};
   clasif.forEach((row, i) => {
     let pts = 0;
-    if (i === 0) pts = 3; else if (i === 1) pts = 2; else if (i === 2) pts = 1;
+    if (numOp(row[2]) <= 0) pts = 0; // sin aciertos no hay ventaja por ir primero en la lista
+    else if (i === 0) pts = 3; else if (i === 1) pts = 2; else if (i === 2) pts = 1;
     puntosPorNombre[String(row[1]).trim().toUpperCase()] = pts;
   });
   const importesPremios = clasif.map(r => numOp(r[4]));
@@ -2240,11 +2243,14 @@ async function cargarInicio(config, clasif, jornadas, calendario, calendarioCier
   const candidatos = calcularCandidatosGranFinal(clasif, campeonesRows);
   let htmlCand = '';
   candidatos.forEach(c => {
+    const hayNombres = c.nombres.length > 0;
     htmlCand += `<div class="candidato-fila">
       <div class="candidato-categoria">${c.categoria}</div>
       <div class="candidato-nombres">${c.nombres.map(n => renderAvatarMini(n, avatarPorNombre)).join('')}
-        <span class="candidato-badge ${c.definitivo ? 'definitivo' : 'provisional'}">${c.definitivo ? 'DEFINITIVO' : 'PROVISIONAL'}</span>
-        ${c.dato ? `<span class="candidato-dato">${c.dato}</span>` : ''}
+        ${hayNombres
+          ? `<span class="candidato-badge ${c.definitivo ? 'definitivo' : 'provisional'}">${c.definitivo ? 'DEFINITIVO' : 'PROVISIONAL'}</span>
+             ${c.dato ? `<span class="candidato-dato">${c.dato}</span>` : ''}`
+          : '<span class="candidato-dato">Por decidir</span>'}
       </div>
     </div>`;
   });
