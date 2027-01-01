@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- VERSIÓN: v3 · 01/01/2027 · admin.html -->
+<!-- VERSIÓN: v4 · 01/01/2027 · admin.html -->
 <html lang="es">
 <head>
 <meta charset="UTF-8">
@@ -592,8 +592,11 @@ const CAMPO_PORRAS = 'width:100%; font-family:inherit; font-size:15px; padding:8
 async function cargarPorrasAdmin() {
   const cont = document.getElementById('porras-admin');
   try {
-    const data = await llamarPorras('porraActiva');
-    let html = CARD_PORRAS('PORRAS — EN CURSO', data.porras.length
+    const [data, vis] = await Promise.all([llamarPorras('porraActiva'), llamarPorras('porraGetVisible')]);
+    let html = CARD_PORRAS('PORRAS — VISIBILIDAD', `
+      <div style="margin-bottom:10px; font-size:14px;">La pestaña "Porras" está <strong style="color:${vis.visible ? 'var(--verde)' : 'var(--rojo)'};">${vis.visible ? 'VISIBLE' : 'OCULTA'}</strong> para el grupo.</div>
+      <button class="nbtn prim" onclick="visiblePorrasAdmin(${vis.visible ? 0 : 1})">${vis.visible ? 'Ocultar pestaña al grupo' : 'Mostrar pestaña al grupo'}</button>`);
+    html += CARD_PORRAS('PORRAS — EN CURSO', data.porras.length
       ? data.porras.map(pintarPorraAdmin).join('')
       : '<div style="color:var(--gris);">No hay ninguna porra en curso.</div>');
     html += CARD_PORRAS('PORRAS — NUEVA', `
@@ -636,6 +639,13 @@ function pintarPorraAdmin(p) {
   if (ponerResultado) h += `<button class="nbtn prim" onclick="resolverPorraAdmin(this)">${resuelta ? 'Corregir resultado' : 'Guardar resultado'}</button>`;
   if (p.competicion === 'Prueba' || (!resuelta && !p.participantes.length)) h += '<button class="nbtn" onclick="borrarPorraAdmin(this)">Borrar</button>';
   return h + '</div></div>';
+}
+
+async function visiblePorrasAdmin(visible) {
+  try {
+    await llamarPorras('porraSetVisible', { visible: String(visible) });
+    await cargarPorrasAdmin();
+  } catch (e) { alert(e.message); }
 }
 
 async function crearPorraAdmin() {

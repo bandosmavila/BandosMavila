@@ -1,4 +1,4 @@
-<!-- index.html - versión 31/12/2026-c (avatares con imagen; la corona se quita al decidirse la Gran Final) -->
+<!-- index.html - versión 01/01/2027 (pestaña Porras) -->
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -858,6 +858,7 @@
     <button onclick="mostrarSeccion('clasificacion')">Clasificación</button>
     <button onclick="mostrarSeccion('economico')">Económico</button>
     <button onclick="mostrarSeccion('historico')">Histórico</button>
+    <button id="nav-porras" onclick="mostrarSeccion('porras'); cargarPorras();" style="display:none;">Porras</button>
     <button onclick="mostrarSeccion('loteria')">Lotería</button>
     <button onclick="mostrarSeccion('estatutos')">Estatutos</button>
     <button id="nav-votaciones" onclick="mostrarSeccion('votaciones'); cargarVotaciones();" style="display:none;">Votaciones</button>
@@ -1128,6 +1129,10 @@
   </div>
 
   <!-- VOTACIONES -->
+  <div id="sec-porras" class="section">
+    <div id="porras-content"></div>
+  </div>
+
   <div id="sec-votaciones" class="section">
     <div class="card">
       <div class="card-header">Votaciones</div>
@@ -1378,6 +1383,100 @@ function renderResultadoVotacion(v) {
 // ============================================================
 // NAVEGACIÓN
 // ============================================================
+// ============================================================
+// PORRAS (usa la misma dirección y el mismo nombre guardado que Votaciones)
+// ============================================================
+let datosPorras = null;
+
+const escPorra = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+async function llamarApiPorras(accion, extra) {
+  const p = new URLSearchParams({ clave: CLAVE_VOTACION, accion, ...(extra || {}) });
+  const resp = await fetch(`${API_URL_VOTACION}?${p.toString()}`);
+  return resp.json();
+}
+
+async function cargarPorras() {
+  const cont = document.getElementById('porras-content');
+  cont.innerHTML = '<div class="loading"><div class="spinner"></div>Cargando...</div>';
+  try {
+    const data = await llamarApiPorras('porraActiva');
+    if (!data.ok) throw new Error(data.error);
+    datosPorras = data;
+    pintarPorras();
+  } catch (e) {
+    cont.innerHTML = '<div class="aviso">Error de conexión.</div>';
+  }
+}
+
+function pintarPorras() {
+  const jugador = nombreJugadorVotacion().trim().toUpperCase();
+  const caja = 'background:white; color:#1a1a1a; border:1px solid #ddd8cc; border-radius:12px; padding:16px; margin-bottom:16px;';
+  const titulo = "font-family:'Bebas Neue',sans-serif; font-size:20px;";
+  const suave = 'font-size:13px; color:#6b6b6b; margin-top:4px;';
+  const campo = 'width:52px; font-size:18px; text-align:center; padding:6px; border:1px solid #ddd8cc; border-radius:8px;';
+
+  const cabecera = p => `<div style="${titulo}">${escPorra(p.competicion)} · ${escPorra(p.titulo)}</div>
+    <div style="${suave}">Bote ${p.bote} · porra ${p.orden} · cierre ${escPorra(p.cierre)}</div>`;
+  const pronosticos = p => p.pronosticos.map(x =>
+    `<div style="font-size:14px; margin-top:4px;">${escPorra(x.jugador)}: <strong>${x.pronostico.map(escPorra).join(' · ')}</strong></div>`).join('')
+    || `<div style="${suave}">Nadie ha jugado.</div>`;
+  const partidos = p => p.partidos.map((t, i) => `<div style="margin-top:8px;">${escPorra(t)}${p.resultados[i] ? `: <strong>${escPorra(p.resultados[i])}</strong>` : ''}</div>`).join('');
+
+  let html = '';
+  datosPorras.porras.forEach(p => {
+    html += `<div style="${caja}" data-porra="${escPorra(p.id)}">${cabecera(p)}`;
+    if (!p.abierta) {
+      html += partidos(p) + `<div style="${suave}">Cerrada, pendiente del resultado.</div>` + pronosticos(p);
+    } else {
+      html += `<div style="${suave}">Han jugado (${p.participantes.length}): ${p.participantes.map(escPorra).join(', ') || 'nadie todavía'}</div>`;
+      html += `<select class="porra-jugador" onchange="elegirJugadorPorra(this)" style="width:100%; font-size:16px; padding:8px; margin-top:10px; border:1px solid #ddd8cc; border-radius:8px;">
+        <option value="">Elige tu nombre</option>
+        ${datosPorras.jugadores.map(n => `<option${n === jugador ? ' selected' : ''}>${escPorra(n)}</option>`).join('')}</select>`;
+      if (jugador && p.participantes.includes(jugador)) {
+        html += partidos(p) + '<div style="margin-top:10px; font-weight:700;">Tu pronóstico ya está enviado ✔</div>';
+      } else {
+        p.partidos.forEach(t => {
+          html += `<div class="porra-partido" style="margin-top:12px;"><div>${escPorra(t)}</div>
+            <div style="margin-top:4px;"><input type="number" inputmode="numeric" min="0" max="99" style="${campo}" aria-label="Goles local"> -
+            <input type="number" inputmode="numeric" min="0" max="99" style="${campo}" aria-label="Goles visitante"></div></div>`;
+        });
+        html += `<button class="btn-opcion-votacion" style="margin-top:14px; width:100%;" onclick="enviarPorra(this)">Enviar pronóstico (1 €)</button>`;
+      }
+    }
+    html += '</div>';
+  });
+  if (!datosPorras.porras.length) html += `<div style="${caja}">Ahora mismo no hay ninguna porra abierta.</div>`;
+
+  datosPorras.recientes.forEach(p => {
+    html += `<div style="${caja}">${cabecera(p)}${partidos(p)}
+      <div style="margin-top:10px; font-weight:700;">${p.ganadores.length ? 'Gana: ' + p.ganadores.map(escPorra).join(', ') : 'Nadie acierta: sigue el bote'}</div>
+      ${pronosticos(p)}</div>`;
+  });
+  document.getElementById('porras-content').innerHTML = html;
+}
+
+function elegirJugadorPorra(sel) {
+  localStorage.setItem('bandosmavila_jugador', sel.value);
+  pintarPorras();
+}
+
+async function enviarPorra(btn) {
+  const caja = btn.closest('[data-porra]');
+  const jugador = caja.querySelector('.porra-jugador').value;
+  if (!jugador) { alert('Elige tu nombre.'); return; }
+  const pronostico = [...caja.querySelectorAll('.porra-partido')].map(d => [...d.querySelectorAll('input')].map(i => i.value.trim()));
+  if (pronostico.some(r => r.some(g => g === ''))) { alert('Rellena todos los resultados.'); return; }
+  const marcadores = pronostico.map(r => r.join('-'));
+  if (!confirm(`${jugador}: ${marcadores.join(' · ')}\nDespués no se puede cambiar. ¿Enviar?`)) return;
+  btn.disabled = true;
+  try {
+    const data = await llamarApiPorras('porraPronosticar', { id: caja.dataset.porra, jugador, pronostico: JSON.stringify(marcadores) });
+    if (!data.ok) alert(data.error || 'No se ha podido enviar.');
+    await cargarPorras();
+  } catch (e) { alert('Error de conexión. Vuelve a intentarlo.'); btn.disabled = false; }
+}
+
 function mostrarSeccion(id) {
   document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
   document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
@@ -3211,6 +3310,11 @@ async function init() {
     if (String(config['Votaciones Visible'] || '').toUpperCase() === 'SI') {
       const navVotaciones = document.getElementById('nav-votaciones');
       if (navVotaciones) navVotaciones.style.display = '';
+    }
+    // La pestaña Porras se ve si está activada, o para probar con ?porras al final de la dirección
+    if (String(config['Porras Visible'] || '').toUpperCase() === 'SI' || /[?&]porras\b/.test(location.search)) {
+      const navPorras = document.getElementById('nav-porras');
+      if (navPorras) navPorras.style.display = '';
     }
     if (String(config['Juegos Visible'] || '').toUpperCase() === 'SI') {
       const navJuegos = document.getElementById('nav-juegos');
