@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- VERSIÓN: v2 · 31/12/2026 · admin.html -->
+<!-- VERSIÓN: v3 · 01/01/2027 · admin.html -->
 <html lang="es">
 <head>
 <meta charset="UTF-8">
@@ -77,6 +77,8 @@
 </div>
 
 <div id="juegos-admin"></div>
+
+<div id="porras-admin"></div>
 
 <div id="votaciones-admin"></div>
 
@@ -574,6 +576,105 @@ async function toggleJuegosVisible(nuevoValor) {
 }
 
 // ============================================================
+// PORRAS
+// ============================================================
+async function llamarPorras(accion, extra) {
+  const p = new URLSearchParams({ clave: CLAVE_ADMIN, accion, ...(extra || {}) });
+  const resp = await fetch(`${API_URL}?${p.toString()}`);
+  const data = await resp.json();
+  if (!data.ok) throw new Error(data.error || 'Error en porras');
+  return data;
+}
+
+const CARD_PORRAS = (titulo, cuerpo) => `<div class="card"><div class="card-header">${titulo}</div><div class="card-body">${cuerpo}</div></div>`;
+const CAMPO_PORRAS = 'width:100%; font-family:inherit; font-size:15px; padding:8px; border:1px solid var(--borde); border-radius:8px; margin:4px 0 10px;';
+
+async function cargarPorrasAdmin() {
+  const cont = document.getElementById('porras-admin');
+  try {
+    const data = await llamarPorras('porraActiva');
+    let html = CARD_PORRAS('PORRAS — EN CURSO', data.porras.length
+      ? data.porras.map(pintarPorraAdmin).join('')
+      : '<div style="color:var(--gris);">No hay ninguna porra en curso.</div>');
+    html += CARD_PORRAS('PORRAS — NUEVA', `
+      <label style="font-size:13px; color:var(--gris);">Competición</label>
+      <select id="po-comp" style="${CAMPO_PORRAS}">
+        <option value="Semanal">Semanal (Liga y Supercopa)</option>
+        <option value="Champions">Champions</option>
+        <option value="Copa">Copa del Rey</option>
+        <option value="Prueba">Prueba (se puede borrar)</option>
+      </select>
+      <label style="font-size:13px; color:var(--gris);">Título</label>
+      <input type="text" id="po-titulo" placeholder="Jornada 20" style="${CAMPO_PORRAS}">
+      <label style="font-size:13px; color:var(--gris);">Partidos (uno por línea)</label>
+      <textarea id="po-partidos" rows="2" placeholder="Equipo local - Equipo visitante" style="${CAMPO_PORRAS}"></textarea>
+      <label style="font-size:13px; color:var(--gris);">Cierre (inicio del primer partido)</label>
+      <input type="datetime-local" id="po-cierre" style="${CAMPO_PORRAS}">
+      <button class="nbtn prim" id="po-crear" onclick="crearPorraAdmin()">Crear porra</button>`);
+    if (data.recientes.length) html += CARD_PORRAS('PORRAS — ÚLTIMAS RESUELTAS', data.recientes.map(pintarPorraAdmin).join(''));
+    cont.innerHTML = html;
+  } catch (e) {
+    cont.innerHTML = CARD_PORRAS('PORRAS', `<div class="aviso">${esc(e.message)}<br><br><button class="nbtn" onclick="cargarPorrasAdmin()">Reintentar</button></div>`);
+  }
+}
+
+function pintarPorraAdmin(p) {
+  const resuelta = p.resultados.length > 0;
+  let h = `<div class="nota" data-porra="${esc(p.id)}">`;
+  h += `<div style="font-weight:700;">${esc(p.competicion)}: ${esc(p.titulo)}</div>`;
+  h += `<div class="nota-meta">Bote ${p.bote} · porra ${p.orden} · cierre ${esc(p.cierre)} · ${p.abierta ? 'abierta' : resuelta ? 'resuelta' : 'cerrada'}</div>`;
+  h += `<div class="nota-meta">Han jugado (${p.participantes.length}): ${p.participantes.map(esc).join(', ') || 'nadie todavía'}</div>`;
+  p.pronosticos.forEach(x => { h += `<div style="font-size:14px; margin-top:2px;">${esc(x.jugador)}: <strong>${x.pronostico.map(esc).join(' · ')}</strong></div>`; });
+  if (resuelta) h += `<div class="nota-res">Resultado: ${p.resultados.map(esc).join(' · ')}<br>${p.ganadores.length ? 'Gana: ' + p.ganadores.map(esc).join(', ') : 'Nadie acierta: sigue el bote'}</div>`;
+  const ponerResultado = !p.abierta || p.competicion === 'Prueba';
+  p.partidos.forEach((partido, i) => {
+    h += `<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:8px; font-size:14px;"><span>${esc(partido)}</span>`;
+    if (ponerResultado) h += `<input class="po-res" inputmode="text" placeholder="2-1" value="${esc(p.resultados[i] || '')}" style="width:70px; padding:6px; text-align:center; border:1px solid var(--borde); border-radius:8px;">`;
+    h += '</div>';
+  });
+  h += '<div class="nota-btns">';
+  if (ponerResultado) h += `<button class="nbtn prim" onclick="resolverPorraAdmin(this)">${resuelta ? 'Corregir resultado' : 'Guardar resultado'}</button>`;
+  if (p.competicion === 'Prueba' || (!resuelta && !p.participantes.length)) h += '<button class="nbtn" onclick="borrarPorraAdmin(this)">Borrar</button>';
+  return h + '</div></div>';
+}
+
+async function crearPorraAdmin() {
+  const competicion = document.getElementById('po-comp').value;
+  const titulo = document.getElementById('po-titulo').value.trim();
+  const partidos = document.getElementById('po-partidos').value.split('\n').map(s => s.trim()).filter(Boolean);
+  const cierre = document.getElementById('po-cierre').value;
+  if (!titulo || !partidos.length || !cierre) { alert('Faltan el título, los partidos o el cierre.'); return; }
+  const btn = document.getElementById('po-crear');
+  btn.disabled = true;
+  try {
+    await llamarPorras('porraCrear', { competicion, titulo, partidos: JSON.stringify(partidos), cierre: cierre.slice(0, 16) });
+    await cargarPorrasAdmin();
+  } catch (e) { alert(e.message); btn.disabled = false; }
+}
+
+async function resolverPorraAdmin(btn) {
+  const caja = btn.closest('[data-porra]');
+  const resultados = [...caja.querySelectorAll('.po-res')].map(i => i.value.trim());
+  if (resultados.some(r => !r)) { alert('Pon todos los resultados.'); return; }
+  if (!confirm('¿Guardar el resultado ' + resultados.join(' · ') + '?')) return;
+  btn.disabled = true;
+  try {
+    await llamarPorras('porraResolver', { id: caja.dataset.porra, resultados: JSON.stringify(resultados) });
+    await cargarPorrasAdmin();
+  } catch (e) { alert(e.message); btn.disabled = false; }
+}
+
+async function borrarPorraAdmin(btn) {
+  const caja = btn.closest('[data-porra]');
+  if (!confirm('¿Borrar esta porra?')) return;
+  btn.disabled = true;
+  try {
+    await llamarPorras('porraBorrar', { id: caja.dataset.porra });
+    await cargarPorrasAdmin();
+  } catch (e) { alert(e.message); btn.disabled = false; }
+}
+
+// ============================================================
 // VOTACIONES
 // ============================================================
 async function cargarVotacionesAdmin() {
@@ -943,6 +1044,7 @@ if (claveGuardada !== CLAVE_ADMIN) {
 if (claveGuardada === CLAVE_ADMIN) {
   init();
   cargarJuegosAdmin();
+  cargarPorrasAdmin();
   cargarVotacionesAdmin();
   cargarNotasAdmin();
   cargarLoteriaAdmin();
